@@ -456,4 +456,3 @@ private fun DownloadProgressRow(active: ActiveDownload, onCancel: () -> Unit) {
         )
     }
 }
-
