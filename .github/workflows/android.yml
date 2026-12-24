@@ -3,7 +3,7 @@ name: android
 on:
   pull_request:
   push:
-    branches: [main, gow3, android]
+    branches: [main, gow3, android, codex/poco-f5-driver-thermal-hud]
     tags: ['v*']
   workflow_dispatch:
 
