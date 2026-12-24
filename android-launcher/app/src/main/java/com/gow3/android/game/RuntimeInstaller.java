@@ -64,11 +64,13 @@ final class RuntimeInstaller {
     /** @param applicationId the running app's id, so a payload built for another one is refused
      *  instead of silently writing into filesDir paths the payload's manifest disagrees with. */
     static void validateRuntime(File root, String applicationId) throws Exception {
-        // debug 变体的包名带 ".debug" 后缀（build.gradle.kts applicationIdSuffix），payload
-        // 仍按基础 id（com.gow3.android.bionic）发布且同源同 sha256，因此比较前剥掉后缀。
-        String manifestId = applicationId.endsWith(".debug")
-                ? applicationId.substring(0, applicationId.length() - ".debug".length())
-                : applicationId;
+        // The fork app id and debug suffix each have isolated Android data directories,
+        // while the shared Bionic payload manifest continues to name its canonical base id.
+        String manifestId = applicationId;
+        if (manifestId.endsWith(".debug"))
+            manifestId = manifestId.substring(0, manifestId.length() - ".debug".length());
+        if (manifestId.endsWith(".vansanex"))
+            manifestId = manifestId.substring(0, manifestId.length() - ".vansanex".length());
         File manifest = path(root, "runtime-manifest.json");
         if (!manifest.isFile()) throw new IllegalStateException("Runtime archive is incomplete: manifest");
         String text = new String(Files.readAllBytes(manifest.toPath()), StandardCharsets.UTF_8);
