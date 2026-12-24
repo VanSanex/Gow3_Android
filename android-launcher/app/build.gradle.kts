@@ -19,7 +19,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.gow3.android.bionic"
+        // Fork identity: keep the original app installed alongside this build.
+        applicationId = "com.gow3.android.bionic.vansanex"
         minSdk = 28
         targetSdk = 28
         versionCode = 2010704
