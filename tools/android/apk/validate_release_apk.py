@@ -124,11 +124,12 @@ def validate_apk(apk, aapt=None, allow_debuggable=False, manifest=None):
     badging = _badging(apk, aapt)
     if badging:
         package_match = re.search(r"package: name='([^']+)'", badging)
-        if not package_match or package_match.group(1) != APPLICATION_ID:
-            raise ApkError('metadata: application id is not %s' % APPLICATION_ID)
+        if not package_match or package_match.group(1) not in ALLOWED_APP_IDS:
+            raise ApkError('metadata: application id is not an approved Bionic app id')
         if 'application-debuggable' in badging and not allow_debuggable:
             raise ApkError('metadata: release APK is debuggable')
-    return {'apk': str(apk), 'payload_sha256': actual, 'application_id': APPLICATION_ID}
+    return {'apk': str(apk), 'payload_sha256': actual,
+            'application_id': package_match.group(1) if badging else APPLICATION_ID}
 
 
 def main(argv=None):
