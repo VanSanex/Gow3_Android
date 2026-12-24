@@ -401,4 +401,3 @@ final class PerfHudOverlay extends View {
         invalidate();
     }
 }
-
