@@ -1,6 +1,8 @@
 package com.gow3.android.game;
 
 import android.content.Context;
+import android.os.Build;
+import android.os.PowerManager;
 
 import com.gow3.android.core.settings.FrameGenSettings;
 import android.graphics.Canvas;
@@ -21,7 +23,7 @@ import java.io.File;
 
 /**
  * 性能 HUD 悬浮层：横向单行文本
- * 「FPS 60 · GPU 42% · CPU 23%」画在半透明黑底圆角矩形上。FPS 来自 Gow3Present
+ * 「FPS 60 · GPU 42% · CPU 23% · THERM COOL」画在半透明黑底圆角矩形上。FPS 来自 Gow3Present
  * 呈现帧计数器的 1 秒差分；GPU/CPU 占用由后台 HandlerThread 周期读系统计数文件，缺失时
  * 显示 N/A。拖动只消费落在 HUD 边界内的触摸，其余事件穿透到下层输入层。
  * 线程边界（design D6）：主线程只做 UI 与触摸，采样线程只做读数与差分；
@@ -55,6 +57,7 @@ final class PerfHudOverlay extends View {
     // 帧生成双帧率段（null = 未生效，显示单一帧率）。
     private volatile String snapFpsSegment;
     private volatile String snapGpu, snapCpu; // null = N/A（首轮差分或计数不可读）
+    private volatile String snapThermal; // null = 当前 Android 版本不提供热状态
 
     // ---- 采样状态（仅采样线程访问） ----
     private HandlerThread sampler;
@@ -135,6 +138,7 @@ final class PerfHudOverlay extends View {
             try { sampleFps(); } catch (Throwable ignored) {}
             try { sampleCpu(); } catch (Throwable ignored) {}
             try { sampleGpu(); } catch (Throwable ignored) {}
+            try { sampleThermal(); } catch (Throwable ignored) {}
             uiHandler.post(this::invalidate);
             samplerHandler.postDelayed(this::tick, TICK_MS);
         }
@@ -279,6 +283,27 @@ final class PerfHudOverlay extends View {
         return PerfHudMetrics.parsePercent(PerfHudMetrics.readFirstLine(path));
     }
 
+    /** Android 10+ 热状态。API 不存在或 OEM 未提供时显示 N/A，不推测温度。 */
+    private void sampleThermal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            snapThermal = null;
+            return;
+        }
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (pm == null) { snapThermal = null; return; }
+        int status = pm.getCurrentThermalStatus();
+        switch (status) {
+            case PowerManager.THERMAL_STATUS_NONE: snapThermal = "COOL"; break;
+            case PowerManager.THERMAL_STATUS_LIGHT: snapThermal = "WARM"; break;
+            case PowerManager.THERMAL_STATUS_MODERATE: snapThermal = "HOT"; break;
+            case PowerManager.THERMAL_STATUS_SEVERE: snapThermal = "SEVERE"; break;
+            case PowerManager.THERMAL_STATUS_CRITICAL: snapThermal = "CRITICAL"; break;
+            case PowerManager.THERMAL_STATUS_EMERGENCY: snapThermal = "EMERGENCY"; break;
+            case PowerManager.THERMAL_STATUS_SHUTDOWN: snapThermal = "SHUTDOWN"; break;
+            default: snapThermal = "N/A";
+        }
+    }
+
     /** 宿主单测专用：注入假节点路径清单/扫描根（临时目录），不影响生产路径。 */
     void setGpuSourcesForTest(String[] staticPaths, String[] scanRoots) {
         gpuStaticPaths = staticPaths;
@@ -287,9 +312,9 @@ final class PerfHudOverlay extends View {
     }
 
     private void updateMetrics() {
-        // 横向单行：三段文本 + 两个分隔点，宽度按当前文本实测
+        // 横向单行：四段文本 + 三个分隔点，宽度按当前文本实测
         float[] widths = segmentWidths();
-        float w = padPx * 2 + widths[0] + widths[1] + widths[2] + sepW * 2;
+        float w = padPx * 2 + widths[0] + widths[1] + widths[2] + widths[3] + sepW * 3;
         hudRect.set(0, 0, w, lineH + padPx * 2);
     }
 
@@ -298,6 +323,7 @@ final class PerfHudOverlay extends View {
             pText.measureText(fpsText()),
             pText.measureText("GPU " + (snapGpu != null ? snapGpu : "N/A")),
             pText.measureText("CPU " + (snapCpu != null ? snapCpu : "N/A")),
+            pText.measureText("THERM " + (snapThermal != null ? snapThermal : "N/A")),
         };
     }
 
@@ -318,17 +344,22 @@ final class PerfHudOverlay extends View {
         c.save();
         c.translate(hudX, hudY);
         c.drawRoundRect(hudRect, cornerPx, cornerPx, pBg);
-        // 配色沿用 WinlatorHUD 的可读性方案：FPS 绿、GPU 品红、CPU 青，分隔点灰色。
+        // All metric values use white for consistent readability; separators remain gray.
         float x = padPx;
         float[] widths = segmentWidths();
-        pText.setColor(0xff76ff03);
+        pText.setColor(Color.WHITE);
         c.drawText(fpsText(), x, baseline, pText); x += widths[0];
         pSep.setColor(0xff8e9097); c.drawText(" · ", x, baseline, pSep); x += sepW;
-        pText.setColor(0xffe040fb);
+        pText.setColor(Color.WHITE);
         c.drawText("GPU " + (snapGpu != null ? snapGpu : "N/A"), x, baseline, pText); x += widths[1];
         c.drawText(" · ", x, baseline, pSep); x += sepW;
-        pText.setColor(0xff00e5ff);
+        pText.setColor(Color.WHITE);
         c.drawText("CPU " + (snapCpu != null ? snapCpu : "N/A"), x, baseline, pText);
+        x += widths[2];
+        c.drawText(" · ", x, baseline, pSep); x += sepW;
+        String thermal = snapThermal != null ? snapThermal : "N/A";
+        pText.setColor(Color.WHITE);
+        c.drawText("THERM " + thermal, x, baseline, pText);
         c.restore();
     }
 
@@ -370,3 +401,4 @@ final class PerfHudOverlay extends View {
         invalidate();
     }
 }
+
