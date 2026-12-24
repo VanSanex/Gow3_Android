@@ -8,14 +8,14 @@ import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 一个 release 里的 zip 驱动资产。 */
+/** 一个 release 里的可安装驱动归档（普通 zip 或 AdrenoTools .adpkg）。 */
 internal data class DriverAsset(
     val name: String,
     val downloadUrl: String,
     val sizeBytes: Long,
 )
 
-/** 一个 release：`tag_name` 即展示版本，附带 zip 资产与发布时间。 */
+/** 一个 release：`tag_name` 即展示版本，附带可安装归档与发布时间。 */
 internal data class DriverRelease(
     val tag: String,
     val publishedAt: String,
@@ -96,7 +96,7 @@ internal object DriverReleaseClient {
     }
 
     /**
-     * 解析 releases JSON：取前 [MAX_RELEASES] 个 release，每个只保留 `.zip` 资产，
+     * 解析 releases JSON：取前 [MAX_RELEASES] 个 release，每个只保留 `.zip` / `.adpkg` 资产，
      * 按 `published_at` 新到旧排序。结构异常的 release / 资产被跳过而不是整体失败。
      */
     internal fun parseReleases(json: String): List<DriverRelease> {
@@ -114,7 +114,7 @@ internal object DriverReleaseClient {
             }
         }
         // GitHub 本身新到旧返回，这里显式排序以便对 fixture 或乱序响应保持稳定；
-        // 没有 zip 资产的 release 对下载入口没有意义，直接不展示。
+        // 没有可安装归档的 release 对下载入口没有意义，直接不展示。
         return releases.filter { it.assets.isNotEmpty() }
             .sortedByDescending { it.publishedAt }
             .take(MAX_RELEASES)
@@ -126,10 +126,14 @@ internal object DriverReleaseClient {
             for (index in 0 until array.length()) {
                 val asset = array.optJSONObject(index) ?: continue
                 val name = asset.optString("name").orEmpty()
-                if (!name.endsWith(".zip", ignoreCase = true)) continue
+                // MrPurple Purple Turnip publishes AdrenoTools packages as .adpkg. They are
+                // ZIP archives with the same meta.json/library layout DriverInstaller validates.
+                if (!name.endsWith(".zip", ignoreCase = true) &&
+                    !name.endsWith(".adpkg", ignoreCase = true)) continue
                 val url = asset.optString("browser_download_url").takeIf { it.isNotBlank() } ?: continue
                 add(DriverAsset(name, url, asset.optLong("size", 0L)))
             }
         }
     }
 }
+
