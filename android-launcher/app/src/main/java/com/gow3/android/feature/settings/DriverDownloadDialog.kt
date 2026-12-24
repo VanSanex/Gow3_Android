@@ -162,7 +162,7 @@ internal fun DriverDownloadDialog(onDismiss: () -> Unit, onInstalled: () -> Unit
             when (result) {
                 is DriverDownloadResult.Done -> {
                     val install = withContext(Dispatchers.IO) {
-                        DriverInstaller.install(context.filesDir, result.file, asset.name.removeSuffix(".zip"))
+                            DriverInstaller.install(context.filesDir, result.file, driverArchiveStem(asset.name))
                     }
                     when (install) {
                         is DriverInstallResult.Success -> {
@@ -271,6 +271,13 @@ internal fun DriverDownloadDialog(onDismiss: () -> Unit, onInstalled: () -> Unit
             }
         }
     }
+}
+
+/** Keep downloaded .zip and AdrenoTools .adpkg packages under a clean fallback driver id. */
+private fun driverArchiveStem(name: String): String = when {
+    name.endsWith(".zip", ignoreCase = true) -> name.dropLast(4)
+    name.endsWith(".adpkg", ignoreCase = true) -> name.dropLast(6)
+    else -> name
 }
 
 @Composable
@@ -449,3 +456,4 @@ private fun DownloadProgressRow(active: ActiveDownload, onCancel: () -> Unit) {
         )
     }
 }
+
