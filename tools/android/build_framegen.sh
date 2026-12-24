@@ -19,7 +19,7 @@ set -euo pipefail
 unset CFLAGS CPPFLAGS LDFLAGS CXXFLAGS LIBRARY_PATH CPATH C_INCLUDE_PATH CXX_INCLUDE_PATH
 cd -- "$(dirname -- "$0")/../.."
 BLOODFRAME_REPO=https://github.com/ducvd89/bloodframe.git
-BLOODFRAME_COMMIT=c29027555cfa8c9fc73c20f03816230becb9f469
+BLOODFRAME_COMMIT=50d1e312f8af62f787b138ca8ff398b07d6245a1
 root=$PWD/.local-deps/android
 src=$root/src/bloodframe
 # NDK 解析：GOW3_NDK > 本机 Android SDK（与 Gradle 同源）> BB 式 $root/sdk 布局。
