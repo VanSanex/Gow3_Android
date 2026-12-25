@@ -1,8 +1,13 @@
 package com.gow3.android.game;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
+
+import java.util.Locale;
 
 import com.gow3.android.core.settings.FrameGenSettings;
 import android.graphics.Canvas;
@@ -283,24 +288,48 @@ final class PerfHudOverlay extends View {
         return PerfHudMetrics.parsePercent(PerfHudMetrics.readFirstLine(path));
     }
 
-    /** Android 10+ 热状态。API 不存在或 OEM 未提供时显示 N/A，不推测温度。 */
+    /** Android throttling state plus the battery sensor temperature, when available. */
     private void sampleThermal() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            snapThermal = null;
-            return;
+        String statusText = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    switch (pm.getCurrentThermalStatus()) {
+                        case PowerManager.THERMAL_STATUS_NONE: statusText = "OK"; break;
+                        case PowerManager.THERMAL_STATUS_LIGHT: statusText = "LIGHT"; break;
+                        case PowerManager.THERMAL_STATUS_MODERATE: statusText = "MODERATE"; break;
+                        case PowerManager.THERMAL_STATUS_SEVERE: statusText = "SEVERE"; break;
+                        case PowerManager.THERMAL_STATUS_CRITICAL: statusText = "CRITICAL"; break;
+                        case PowerManager.THERMAL_STATUS_EMERGENCY: statusText = "EMERGENCY"; break;
+                        case PowerManager.THERMAL_STATUS_SHUTDOWN: statusText = "SHUTDOWN"; break;
+                        default: statusText = null;
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Some OEM builds block or fail this API; still try the independent battery sensor.
+            }
         }
-        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        if (pm == null) { snapThermal = null; return; }
-        int status = pm.getCurrentThermalStatus();
-        switch (status) {
-            case PowerManager.THERMAL_STATUS_NONE: snapThermal = "COOL"; break;
-            case PowerManager.THERMAL_STATUS_LIGHT: snapThermal = "WARM"; break;
-            case PowerManager.THERMAL_STATUS_MODERATE: snapThermal = "HOT"; break;
-            case PowerManager.THERMAL_STATUS_SEVERE: snapThermal = "SEVERE"; break;
-            case PowerManager.THERMAL_STATUS_CRITICAL: snapThermal = "CRITICAL"; break;
-            case PowerManager.THERMAL_STATUS_EMERGENCY: snapThermal = "EMERGENCY"; break;
-            case PowerManager.THERMAL_STATUS_SHUTDOWN: snapThermal = "SHUTDOWN"; break;
-            default: snapThermal = "N/A";
+        String batteryText = readBatteryTemperature();
+        if (statusText != null && batteryText != null) {
+            snapThermal = statusText + " BAT " + batteryText;
+        } else if (statusText != null) {
+            snapThermal = statusText;
+        } else {
+            snapThermal = batteryText != null ? "BAT " + batteryText : "N/A";
+        }
+    }
+
+    /** ACTION_BATTERY_CHANGED reports EXTRA_TEMPERATURE in tenths of a degree Celsius. */
+    private String readBatteryTemperature() {
+        try {
+            Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) return null;
+            int tenthsC = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+            if (tenthsC == Integer.MIN_VALUE || tenthsC <= 0) return null;
+            return String.format(Locale.US, "%.1fC", tenthsC / 10.0);
+        } catch (RuntimeException ignored) {
+            return null;
         }
     }
 
